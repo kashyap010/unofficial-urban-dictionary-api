@@ -275,7 +275,11 @@
 								/browse
 							</div>
 							<div class="endpoint-definition">
-								Browse Urban Dictionary by A-Z, new, or *.
+								Browse Urban Dictionary by A-Z, *, or by tag (Animals, Food, ...).
+								<span class="archived-note block text-xs text-gray-500">
+									The "new" option is archived
+									<span class="badge-archived">Removed by Urban Dictionary</span>
+								</span>
 							</div>
 						</div>
 
@@ -288,12 +292,28 @@
 							</div>
 						</div>
 
-						<div class="endpoint">
-							<div class="endpoint-name">
+						<div class="endpoint endpoint-archived" aria-disabled="true" title="Removed by Urban Dictionary">
+							<div class="endpoint-name-archived">
 								/date
+								<span class="badge-archived">Removed by Urban Dictionary</span>
 							</div>
 							<div class="endpoint-definition">
-								Get definitions on a particular date.
+								Get definitions on a particular date. Archived: returns
+								<code>410 Gone</code> until Urban Dictionary restores it.
+							</div>
+						</div>
+
+						<div class="mt-3 text-sm">
+							<div class="font-semibold">Each definition contains</div>
+							<div>
+								<code>defid</code>, <code>word</code>, <code>meaning</code>,
+								<code>example</code>, <code>contributor</code>, <code>date</code>,
+								<code>thumbs_up</code>, <code>thumbs_down</code>
+							</div>
+							<div class="text-gray-500">
+								<code>thumbs_up</code> / <code>thumbs_down</code> are numbers
+								(<code>null</code> if Urban Dictionary's vote counts could not be
+								fetched).
 							</div>
 						</div>
 					</section>
@@ -340,12 +360,13 @@
 								</div>
 							</div>
 
-							<div class="query-param-date hidden">
+							<div class="query-param-date hidden endpoint-archived">
 								<div>
 									<span
 										class="query-param-name"
 										>date</span
 									><span> - Date you wish to search for</span>
+									<span class="badge-archived">Removed by Urban Dictionary</span>
 								</div>
 								<div
 									class="query-param-summary">
@@ -362,7 +383,32 @@
 								</div>
 								<div
 									class="query-param-summary">
-									A-Z, *, or "new"
+									A-Z (any case) or *
+								</div>
+								<div class="text-sm endpoint-archived">
+									<span class="line-through">"new"</span>
+									<span class="badge-archived">Removed by Urban Dictionary</span>
+								</div>
+								<div
+									class="query-param-example">
+									Use either character or tag, not both
+								</div>
+							</div>
+
+							<div class="query-param-tag hidden">
+								<div>
+									<span
+										class="query-param-name"
+										>tag</span
+									><span> - Browse words by topic tag</span>
+								</div>
+								<div
+									class="query-param-summary">
+									Animals, Bodily Functions, Drugs, Entertainment, Food, Heritage, Identity, Places, Politics, Profanity, Reactions, Sexual Content, Society, Technology, Vehicles
+								</div>
+								<div
+									class="query-param-example">
+									Eg. tag = Bodily Functions (case-insensitive; the slug, e.g. body-adult-content, also works)
 								</div>
 							</div>
 
@@ -476,7 +522,36 @@ class="query-param-summary">
 								id="character"
 								class="border rounded-md px-2 py-1 w-full focus:outline-none focus:border-sky-500 invalid:border-red-500 focus:ring-sky-500 focus:ring-1"
 								onkeyup="handleInputChange(this, 'character');"
-								pattern="^([A-Z*]|new)$" />
+								pattern="^[A-Za-z*]$" />
+						</div>
+
+						<div class="explore-tag hidden mb-2">
+							<label
+								for="tag"
+								class="block text-blue-500">
+								tag
+							</label>
+							<select
+								id="tag"
+								class="border rounded-md px-2 py-1 w-full bg-white focus:outline-none focus:border-sky-500 focus:ring-sky-500 focus:ring-1"
+								onchange="handleInputChange(this, 'tag');">
+								<option value="">(use character instead)</option>
+								<option value="Animals">Animals</option>
+								<option value="Bodily Functions">Bodily Functions</option>
+								<option value="Drugs">Drugs</option>
+								<option value="Entertainment">Entertainment</option>
+								<option value="Food">Food</option>
+								<option value="Heritage">Heritage</option>
+								<option value="Identity">Identity</option>
+								<option value="Places">Places</option>
+								<option value="Politics">Politics</option>
+								<option value="Profanity">Profanity</option>
+								<option value="Reactions">Reactions</option>
+								<option value="Sexual Content">Sexual Content</option>
+								<option value="Society">Society</option>
+								<option value="Technology">Technology</option>
+								<option value="Vehicles">Vehicles</option>
+							</select>
 						</div>
 
 						<div class="explore-author hidden mb-2">
@@ -492,7 +567,7 @@ class="query-param-summary">
 								onkeyup="handleInputChange(this, 'author');" />
 						</div>
 
-						<div class="explore-date hidden mb-2">
+						<div class="explore-date hidden mb-2 endpoint-archived">
 							<label
 								for="date-picker"
 								class="block query-param-name">

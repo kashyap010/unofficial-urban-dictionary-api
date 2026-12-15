@@ -1,4 +1,5 @@
 const datePicker = document.getElementById("date-picker");
+// archived endpoints (e.g. /date) use .endpoint-name-archived and are not selectable
 const endpoints = Array.from(document.querySelectorAll(".endpoint-name"));
 const currentEndpoint = document.getElementById("current-endpoint");
 const generatedUrl = document.getElementById("generated-url");
@@ -14,6 +15,7 @@ const queryParams = {
 	term: "",
 	date: "",
 	character: "",
+	tag: "",
 	author: "",
 	strict: false,
 	matchCase: false,
@@ -40,7 +42,9 @@ function buildQueryParamString(path) {
 			queryParamString += `term=${queryParams.term}&`;
 			break;
 		case "/browse":
-			queryParamString += `character=${queryParams.character}&`;
+			queryParamString += queryParams.tag
+				? `tag=${queryParams.tag}&`
+				: `character=${queryParams.character}&`;
 			break;
 		case "/date":
 			queryParamString += `date=${queryParams.date}&`;
@@ -54,7 +58,7 @@ function buildQueryParamString(path) {
 
 	for (let [key, value] of Object.entries(queryParams)) {
 		if (
-			["term", "date", "character", "author"].includes(key) ||
+			["term", "date", "character", "tag", "author"].includes(key) ||
 			value === defaultQueryParams[key]
 		)
 			continue;
@@ -71,6 +75,14 @@ function handleInputChange(elem, type, isCheckbox = false) {
 	const value = isCheckbox ? elem.checked : elem.value;
 	const path = currentEndpoint.innerText;
 	queryParams[type] = value;
+	// character and tag are mutually exclusive on /browse
+	if (type === "tag" && value) {
+		queryParams.character = "";
+		document.getElementById("character").value = "";
+	} else if (type === "character" && value) {
+		queryParams.tag = "";
+		document.getElementById("tag").value = "";
+	}
 	changeGeneratedUrl(path, buildQueryParamString(path));
 }
 
@@ -117,6 +129,7 @@ function changeQueryParamsLayout(path) {
 				"author",
 				"date",
 				"character",
+				"tag",
 				"term",
 				"strict",
 				"matchCase",
@@ -125,6 +138,7 @@ function changeQueryParamsLayout(path) {
 				"author",
 				"date",
 				"character",
+				"tag",
 				"term",
 				"strict",
 				"matchCase",
@@ -132,16 +146,14 @@ function changeQueryParamsLayout(path) {
 			break;
 		case "/search":
 			showQueryParamElements(["term", "strict", "matchCase"]);
-			hideQueryParamElements(["author", "date", "character"]);
+			hideQueryParamElements(["author", "date", "character", "tag"]);
 			showExploreElements(["term", "strict", "matchCase"]);
-			hideExploreElements(["author", "date", "character"]);
+			hideExploreElements(["author", "date", "character", "tag"]);
 			break;
 		case "/browse":
-			document
-				.querySelector(".query-param-character")
-				.classList.remove("hidden");
+			showQueryParamElements(["character", "tag"]);
 			hideQueryParamElements(["author", "date", "term", "strict", "matchCase"]);
-			document.querySelector(".explore-character").classList.remove("hidden");
+			showExploreElements(["character", "tag"]);
 			hideExploreElements(["author", "date", "term", "strict", "matchCase"]);
 			break;
 		case "/author":
@@ -150,11 +162,19 @@ function changeQueryParamsLayout(path) {
 				"term",
 				"date",
 				"character",
+				"tag",
 				"strict",
 				"matchCase",
 			]);
 			document.querySelector(".explore-author").classList.remove("hidden");
-			hideExploreElements(["term", "date", "character", "strict", "matchCase"]);
+			hideExploreElements([
+				"term",
+				"date",
+				"character",
+				"tag",
+				"strict",
+				"matchCase",
+			]);
 			break;
 		case "/date":
 			document.querySelector(".query-param-date").classList.remove("hidden");
@@ -162,6 +182,7 @@ function changeQueryParamsLayout(path) {
 				"author",
 				"term",
 				"character",
+				"tag",
 				"strict",
 				"matchCase",
 			]);
@@ -170,6 +191,7 @@ function changeQueryParamsLayout(path) {
 				"author",
 				"term",
 				"character",
+				"tag",
 				"strict",
 				"matchCase",
 			]);

@@ -15,6 +15,18 @@ pre {
 	@apply cursor-pointer text-blue-500;
 }
 
+.endpoint-archived {
+	@apply opacity-60 cursor-not-allowed;
+}
+
+.endpoint-archived .endpoint-name-archived {
+	@apply text-gray-400 line-through;
+}
+
+.badge-archived {
+	@apply ml-1 align-middle text-xs no-underline bg-gray-200 text-gray-600 rounded-full px-2 py-0.5 whitespace-nowrap;
+}
+
 .query-param-name {
  @apply text-blue-500 after:content-['*'] after:text-red-500;
 }
