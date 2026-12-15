@@ -1,4 +1,5 @@
 const { getYesterdayDate } = require("./dateUtils");
+const { resolveTag } = require("./browseTargets");
 
 function validateQueryParams(params) {
 	const validParams = {
@@ -8,7 +9,8 @@ function validateQueryParams(params) {
 		strict: (value) => value === "false" || value === "true",
 		limit: (value) => value === "none" || (!isNaN(value) && value > 0),
 		matchCase: (value) => value === "false" || value === "true",
-		character: (value) => /^([A-Z*]|new)$/.test(value),
+		character: (value) => /^([A-Za-z*]|new)$/i.test(value),
+		tag: (value) => resolveTag(value) !== null,
 		page: (value) => value === "false" || (!isNaN(value) && value >= 1),
 		multiPage: (value) =>
 			value === "false" ||
@@ -37,7 +39,7 @@ function validateQueryParams(params) {
 	}
 
 	const { multiPage } = params;
-	if (multiPage !== "false") {
+	if (multiPage !== undefined && multiPage !== "false") {
 		const [start, end] = multiPage.split("-").map((p) => parseInt(p));
 		if (end < start) {
 			return {
@@ -52,4 +54,20 @@ function validateQueryParams(params) {
 	};
 }
 
+// /api/browse needs exactly one of character or tag
+function validateBrowseTarget({ character, tag } = {}) {
+	if (character && tag)
+		return {
+			valid: false,
+			message: "Provide either 'character' or 'tag', not both",
+		};
+	if (!character && !tag)
+		return {
+			valid: false,
+			message: "Either the 'character' or 'tag' query parameter is required",
+		};
+	return { valid: true };
+}
+
 module.exports = validateQueryParams;
+module.exports.validateBrowseTarget = validateBrowseTarget;

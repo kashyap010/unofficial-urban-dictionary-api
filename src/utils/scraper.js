@@ -1,21 +1,77 @@
 const axios = require("axios");
-const cheerio = require("cheerio");
 const { getPreviousDate } = require("../utils/dateUtils");
+const { characterToSlug } = require("./browseTargets");
+const {
+	isNotFound,
+	hasMoreDefinitions,
+	parseDefinitions,
+	parseVotes,
+	parseBrowse,
+	parseLegacyWordList,
+} = require("./parsers");
 
-function extractDetails($, el) {
-	const $contributor = $(el).find(".contributor");
-	const links = $contributor.find("a");
-	const authorLink = links.length > 1 ? $(links[1]) : $(links[0]);
-	const lastTextNode = $contributor.contents().filter(function () {
-		return this.type === "text" && this.data.trim().length > 0;
-	}).last();
+const BASE_URL = "https://www.urbandictionary.com";
+const HEADERS = { "User-Agent": "Mozilla/5.0" };
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
+async function fetchPage(url) {
+	const res = await axios.get(url, {
+		headers: HEADERS,
+		validateStatus: false,
+	});
 	return {
-		word: $(el).find(".word").prop("innerText"),
-		meaning: $(el).find(".meaning").prop("innerText"),
-		example: $(el).find(".example").prop("innerText"),
-		contributor: authorLink.prop("innerText") || "",
-		date: lastTextNode.length ? lastTextNode[0].data.trim() : "",
+		html: typeof res.data === "string" ? res.data : "",
+		status: res.status,
+		url: (res.request && res.request.res && res.request.res.responseUrl) || url,
+	};
+}
+
+// One batched request for the votes of all given defids.
+// Never throws: on failure every definition gets thumbs_up/thumbs_down = null.
+async function fetchVotes(defids) {
+	if (!defids.length) return {};
+	try {
+		const res = await axios.get(`${BASE_URL}/ui/votes`, {
+			params: { defids: defids.join(",") },
+			headers: {
+				...HEADERS,
+				"X-Up-Version": "3",
+				"X-Up-Target": `#vote-buttons-${defids[0]}`,
+			},
+			timeout: 10000,
+		});
+		return typeof res.data === "string" ? parseVotes(res.data) : {};
+	} catch (e) {
+		return {};
+	}
+}
+
+async function attachVotes(defs) {
+	const votes = await fetchVotes(defs.map((d) => d.defid).filter(Boolean));
+	return defs.map((d) => ({
+		...d,
+		thumbs_up: votes[d.defid] ? votes[d.defid].thumbs_up : null,
+		thumbs_down: votes[d.defid] ? votes[d.defid].thumbs_down : null,
+	}));
+}
+
+function pageRange(page, multiPage) {
+	if (page !== "false")
+		return multiPage === "false"
+			? [page, page].map((i) => parseInt(i))
+			: multiPage.split("-").map((i) => parseInt(i)); // single page : override
+	return multiPage === "false"
+		? [1, 5] // default 5 pages
+		: multiPage.split("-").map((i) => parseInt(i)); // user entered pages
+}
+
+function buildResponse(base, results, params, totalPages) {
+	return {
+		...base,
+		found: results.length ? true : false,
+		params,
+		totalPages,
+		data: results,
 	};
 }
 
@@ -29,162 +85,142 @@ async function scraper(
 		limit,
 		matchCase,
 		character,
+		tag,
 		scrapeType = "search",
 		page,
 		multiPage,
 	} = {}
 ) {
 	try {
-		const baseUrl = "https://www.urbandictionary.com";
-		let fixedUrl = `${baseUrl}/${path}`;
-		if (scrapeType === "search") fixedUrl += term ? `?term=${term}` : "";
-		else if (scrapeType === "browse")
-			fixedUrl += /^\d{4}-\d{2}-\d{2}$/.test(character)
-				? `?date=${character}`
-				: `?character=${character}`;
-		else if (scrapeType === "author") fixedUrl += `?author=${author}`;
-		else if (scrapeType === "date") fixedUrl += `?date=${date}`;
-
-		let { data: html } = await axios.get(fixedUrl, { validateStatus: false });
-		let $ = cheerio.load(html);
-
-		if (scrapeType === "search" && !$(".definition").length)
-			return { term, data: [] };
-		if (scrapeType === "author" && !$(".definition").length)
-			return { author, data: [] };
-
-		if (scrapeType === "search" && path != "random.php") {
-			const firstWord = $(".definition")
-				.first()
-				.find(".word")
-				.prop("innerText");
-			if (firstWord !== term && JSON.parse(matchCase)) return [];
-			else if (firstWord !== term) term = firstWord;
-		}
-
-		let currentPage, maxPage;
-		if (page !== "false") {
-			[currentPage, maxPage] =
-				multiPage === "false"
-					? [page, page].map((i) => parseInt(i))
-					: multiPage.split("-").map((i) => parseInt(i)); // single page : override
-		} else {
-			[currentPage, maxPage] =
-				multiPage === "false"
-					? [1, 5]
-					: multiPage.split("-").map((i) => parseInt(i)); // default 5 pages : user entered pages
-		}
-
-		const $last = $("div[aria-label='Pagination'] a[aria-label='Last page']");
-		const totalPages = $last.attr("href")
-			? $last.attr("href").match(/page=(\d+)/)[1]
-			: 1;
-
-		const results = [];
-		let breakLoop = false;
-		let dateChanged = false;
-		while (currentPage <= maxPage) {
-			if (currentPage > 1 || dateChanged) {
-				let url = `${baseUrl}/${path}`;
-				if (scrapeType === "search") url += term ? `?term=${term}` : "";
-				else if (scrapeType === "browse")
-					url += /^\d{4}-\d{2}-\d{2}$/.test(character)
-						? `?date=${character}`
-						: `?character=${character}`;
-				else if (scrapeType === "author") url += `?author=${author}`;
-				else if (scrapeType === "date") url += `?date=${date}`;
-				url += `&page=${currentPage}`;
-
-				({ data: html } = await axios.get(url, { validateStatus: false }));
-				$ = cheerio.load(html);
-			}
-
-			if (scrapeType === "search" || scrapeType === "author") {
-				const $definitions = $(".definition");
-				$definitions.each((idx, el) => {
-					const word = $(el).find(".word").prop("innerText");
-					if (
-						scrapeType === "author" &&
-						JSON.parse(strict) &&
-						word.toLowerCase() != term.toLowerCase()
-					)
-						return;
-					else if (
-						scrapeType === "author" &&
-						JSON.parse(matchCase) &&
-						word != term
-					)
-						return;
-
-					const defn = extractDetails($, el);
-					results.push(defn);
-
-					if (
-						(limit !== "none" && results.length === parseInt(limit)) ||
-						!$definitions.length
-					) {
-						breakLoop = true;
-						return false;
-					}
-				});
-			} else if (scrapeType === "browse" || scrapeType === "date") {
-				const $ul = $("main").find("ul").first().children("li");
-				if (
-					scrapeType !== "date" &&
-					/^\d{4}-\d{2}-\d{2}$/.test(character) &&
-					!results.length &&
-					!$ul.length
-				) {
-					character = getPreviousDate(character);
-					dateChanged = true;
-					continue;
-				}
-
-				$ul.each((idx, li) => {
-					const word = $(li).find("a").text();
-					results.push(word);
-
-					if (
-						(limit !== "none" && results.length === parseInt(limit)) ||
-						!$ul.length
-					) {
-						breakLoop = true;
-						return false;
-					}
-				});
-			}
-			if (breakLoop) break;
-
-			dateChanged = false;
-			currentPage++;
-		}
-
-		let response = {};
-
-		if (scrapeType === "search" && term) response["term"] = term;
-		else if (scrapeType === "browse")
-			response["character"] = /^\d{4}-\d{2}-\d{2}$/.test(character)
-				? "new"
-				: character;
-		else if (scrapeType === "author") response["author"] = author;
-		else if (scrapeType === "date") response["date"] = date;
-
-		response = {
-			...response,
-			found: results.length ? true : false,
-			params: {
-				strict,
-				limit,
-				matchCase,
-				character,
-				scrapeType,
-				page,
-				multiPage,
-			},
-			totalPages,
-			data: results,
+		const params = {
+			strict,
+			limit,
+			matchCase,
+			character,
+			tag: tag && tag.name,
+			scrapeType,
+			page,
+			multiPage,
 		};
-		return response;
+		const maxResults = limit !== "none" ? parseInt(limit) : Infinity;
+		let [currentPage, maxPage] = pageRange(page, multiPage);
+
+		if (scrapeType === "search" || scrapeType === "author")
+			return await scrapeDefinitions();
+		return await scrapeWordLists();
+
+		async function scrapeDefinitions() {
+			let urlOf;
+			let first;
+			if (scrapeType === "author") {
+				urlOf = (p) =>
+					`${BASE_URL}/author.php?author=${encodeURIComponent(author)}&page=${p}`;
+				first = await fetchPage(urlOf(1));
+			} else {
+				if (path === "random.php") {
+					// random.php serves a feed of random definitions (single page)
+					first = await fetchPage(`${BASE_URL}/random.php`);
+				} else {
+					first = await fetchPage(
+						`${BASE_URL}/define.php?term=${encodeURIComponent(term)}`
+					);
+				}
+				urlOf = (p) =>
+					`${BASE_URL}/define.php?term=${encodeURIComponent(term)}&page=${p}`;
+			}
+
+			const base =
+				scrapeType === "author" ? { author } : term ? { term } : {};
+			const empty = buildResponse(base, [], params, null);
+			if (isNotFound(first.html, first.status)) return empty;
+
+			const firstDefs = parseDefinitions(first.html);
+			if (!firstDefs.length) return empty;
+
+			if (scrapeType === "search" && path !== "random.php") {
+				const firstWord = firstDefs[0].word;
+				if (firstWord !== term && JSON.parse(matchCase)) return empty;
+				else if (firstWord !== term) term = firstWord;
+			}
+
+			const results = [];
+			while (currentPage <= maxPage && results.length < maxResults) {
+				const { html, status } =
+					currentPage === 1 || path === "random.php"
+						? first
+						: await fetchPage(urlOf(currentPage));
+				if (isNotFound(html, status)) break;
+				let defs = parseDefinitions(html);
+				// past the last page UD pads with unrelated definitions
+				if (scrapeType === "search" && path !== "random.php")
+					defs = defs.filter(
+						(d) => d.word.toLowerCase() === term.toLowerCase()
+					);
+				if (!defs.length) break;
+
+				defs = defs.slice(0, maxResults - results.length);
+				results.push(...(await attachVotes(defs)));
+
+				if (path === "random.php" || !hasMoreDefinitions(html)) break;
+				currentPage++;
+			}
+
+			return buildResponse(
+				scrapeType === "search" && term ? { term } : base,
+				results,
+				params,
+				null
+			);
+		}
+
+		async function scrapeWordLists() {
+			const isDate = scrapeType === "date";
+			const isLegacyBrowse = scrapeType === "browse" && DATE_RE.test(character);
+			const legacy = isDate || isLegacyBrowse;
+			const urlOf = (p) => {
+				if (legacy) {
+					const q = isDate ? `date=${date}` : `date=${character}`;
+					return `${BASE_URL}/${path}?${q}${p > 1 ? `&page=${p}` : ""}`;
+				}
+				const slug = tag ? tag.slug : characterToSlug(character);
+				return `${BASE_URL}/browse/${slug}?page=${p}`;
+			};
+
+			const results = [];
+			let totalPages = 1;
+			while (currentPage <= maxPage) {
+				const { html } = await fetchPage(urlOf(currentPage));
+				let words;
+				if (legacy) {
+					words = parseLegacyWordList(html);
+					// archived: walk back to the previous day if a date has no words
+					if (isLegacyBrowse && !results.length && !words.length) {
+						character = getPreviousDate(character);
+						continue;
+					}
+				} else {
+					({ words, totalPages } = parseBrowse(html));
+				}
+				if (!words.length) break;
+
+				for (const word of words) {
+					results.push(word);
+					if (results.length === maxResults) break;
+				}
+				if (results.length === maxResults) break;
+				if (!legacy && currentPage >= totalPages) break;
+				currentPage++;
+			}
+
+			let base = {};
+			if (scrapeType === "browse")
+				base = tag
+					? { tag: tag.name }
+					: { character: isLegacyBrowse ? "new" : character };
+			else if (isDate) base = { date };
+			params.character = tag ? undefined : character;
+			return buildResponse(base, results, params, totalPages);
+		}
 	} catch (e) {
 		console.log("Scraping error\n", e);
 		return e;
