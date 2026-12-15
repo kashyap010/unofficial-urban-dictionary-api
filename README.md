@@ -36,6 +36,11 @@ To run the Unofficial Urban Dictionary API locally or make modifications to the 
    npm start
    ```
    
+## Environment variables
+
+- `PORT`: port the server listens on (default `8080`).
+- `GA_MEASUREMENT_ID`: optional Google Analytics measurement ID (e.g. `G-XXXXXXXXXX`). If unset, no analytics tag is added to the page. Only the hosted site sets this.
+
 ## Contributing
 
 Contributions to the Unofficial Urban Dictionary API are welcome! If you find any bugs, have suggestions for improvements, or want to add new features, **please submit a pull request**.

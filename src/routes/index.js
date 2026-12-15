@@ -1,4 +1,5 @@
 const path = require("path");
+const { renderMainHtml, findViewsDir } = require("../utils/renderMainHtml");
 
 const {
 	searchController,
@@ -10,8 +11,10 @@ const {
 const errorHandler = require("../controllers/errorHandler");
 
 function setupRoutes(app) {
+	const mainHtml = renderMainHtml();
+
 	app.get("/sitemap.xml", (req, res) => {
-		res.sendFile(path.join(__dirname, "./views/sitemap.xml"));
+		res.sendFile(path.join(findViewsDir(), "sitemap.xml"));
 	});
 
 	app.get("/api", (req, res) => {
@@ -23,7 +26,7 @@ function setupRoutes(app) {
 	});
 
 	app.get(["/", "/search"], (req, res) => {
-		res.sendFile(path.join(__dirname, "./views/main.html"));
+		res.type("html").send(mainHtml);
 	});
 
 	app.get("/api/search", searchController);
