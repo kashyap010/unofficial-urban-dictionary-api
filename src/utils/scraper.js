@@ -5,55 +5,31 @@ const {
 	isNotFound,
 	hasMoreDefinitions,
 	parseDefinitions,
-	parseVotes,
 	parseBrowse,
 	parseLegacyWordList,
 } = require("./parsers");
 
-const BASE_URL = "https://www.urbandictionary.com";
-const HEADERS = { "User-Agent": "Mozilla/5.0" };
+const config = require("../config");
+const { createUpstream, BASE_URL } = require("./upstream");
+
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-async function fetchPage(url) {
-	const res = await axios.get(url, {
-		headers: HEADERS,
-		validateStatus: false,
-	});
-	return {
-		html: typeof res.data === "string" ? res.data : "",
-		status: res.status,
-		url: (res.request && res.request.res && res.request.res.responseUrl) || url,
-	};
-}
-
-// One batched request for the votes of all given defids.
-// Never throws: on failure every definition gets thumbs_up/thumbs_down = null.
-async function fetchVotes(defids) {
-	if (!defids.length) return {};
-	try {
-		const res = await axios.get(`${BASE_URL}/ui/votes`, {
-			params: { defids: defids.join(",") },
-			headers: {
-				...HEADERS,
-				"X-Up-Version": "3",
-				"X-Up-Target": `#vote-buttons-${defids[0]}`,
-			},
-			timeout: 10000,
-		});
-		return typeof res.data === "string" ? parseVotes(res.data) : {};
-	} catch (e) {
-		return {};
-	}
-}
-
-async function attachVotes(defs) {
-	const votes = await fetchVotes(defs.map((d) => d.defid).filter(Boolean));
-	return defs.map((d) => ({
-		...d,
-		thumbs_up: votes[d.defid] ? votes[d.defid].thumbs_up : null,
-		thumbs_down: votes[d.defid] ? votes[d.defid].thumbs_down : null,
-	}));
-}
+// What we cache per UD page: the parsed result, never the HTML.
+const parseDefinitionsPage = (html, status) => {
+	const notFound = isNotFound(html, status);
+	const defs = notFound ? [] : parseDefinitions(html);
+	return { notFound: notFound || !defs.length, defs, hasMore: !notFound && hasMoreDefinitions(html) };
+};
+const parseBrowsePage = (html) => {
+	const { words, totalPages } = parseBrowse(html);
+	return { notFound: !words.length, words, totalPages };
+};
+const parseLegacyPage = (html) => {
+	const words = parseLegacyWordList(html);
+	return { notFound: !words.length, words, totalPages: 1 };
+};
+const ttlFor = (kind) => (value) =>
+	value.notFound ? config.TTL.notFound : config.TTL[kind];
 
 function pageRange(page, multiPage) {
 	if (page !== "false")
@@ -75,6 +51,8 @@ function buildResponse(base, results, params, totalPages) {
 	};
 }
 
+function createScraper(upstream) {
+
 async function scraper(
 	path,
 	{
@@ -89,8 +67,34 @@ async function scraper(
 		scrapeType = "search",
 		page,
 		multiPage,
-	} = {}
+	} = {},
+	ctx = {}
 ) {
+	const fetchDefs = (url) =>
+		upstream.getPage(
+			url,
+			{
+				parse: parseDefinitionsPage,
+				ttlFor: ttlFor("definition"),
+				cacheable: path !== "random.php", // random is never cached
+			},
+			ctx
+		);
+	const fetchBrowse = (url, parse) =>
+		upstream.getPage(url, { parse, ttlFor: ttlFor("browse") }, ctx);
+
+	async function attachVotes(defs) {
+		const votes = await upstream.getVotes(
+			defs.map((d) => d.defid).filter(Boolean),
+			ctx
+		);
+		return defs.map((d) => ({
+			...d,
+			thumbs_up: votes[d.defid] ? votes[d.defid].thumbs_up : null,
+			thumbs_down: votes[d.defid] ? votes[d.defid].thumbs_down : null,
+		}));
+	}
+
 	try {
 		const params = {
 			strict,
@@ -115,13 +119,13 @@ async function scraper(
 			if (scrapeType === "author") {
 				urlOf = (p) =>
 					`${BASE_URL}/author.php?author=${encodeURIComponent(author)}&page=${p}`;
-				first = await fetchPage(urlOf(1));
+				first = await fetchDefs(urlOf(1));
 			} else {
 				if (path === "random.php") {
 					// random.php serves a feed of random definitions (single page)
-					first = await fetchPage(`${BASE_URL}/random.php`);
+					first = await fetchDefs(`${BASE_URL}/random.php`);
 				} else {
-					first = await fetchPage(
+					first = await fetchDefs(
 						`${BASE_URL}/define.php?term=${encodeURIComponent(term)}`
 					);
 				}
@@ -132,10 +136,9 @@ async function scraper(
 			const base =
 				scrapeType === "author" ? { author } : term ? { term } : {};
 			const empty = buildResponse(base, [], params, null);
-			if (isNotFound(first.html, first.status)) return empty;
+			if (first.notFound) return empty;
 
-			const firstDefs = parseDefinitions(first.html);
-			if (!firstDefs.length) return empty;
+			const firstDefs = first.defs;
 
 			if (scrapeType === "search" && path !== "random.php") {
 				const firstWord = firstDefs[0].word;
@@ -145,12 +148,12 @@ async function scraper(
 
 			const results = [];
 			while (currentPage <= maxPage && results.length < maxResults) {
-				const { html, status } =
+				const pg =
 					currentPage === 1 || path === "random.php"
 						? first
-						: await fetchPage(urlOf(currentPage));
-				if (isNotFound(html, status)) break;
-				let defs = parseDefinitions(html);
+						: await fetchDefs(urlOf(currentPage));
+				if (pg.notFound) break;
+				let defs = pg.defs;
 				// past the last page UD pads with unrelated definitions
 				if (scrapeType === "search" && path !== "random.php")
 					defs = defs.filter(
@@ -161,7 +164,7 @@ async function scraper(
 				defs = defs.slice(0, maxResults - results.length);
 				results.push(...(await attachVotes(defs)));
 
-				if (path === "random.php" || !hasMoreDefinitions(html)) break;
+				if (path === "random.php" || !pg.hasMore) break;
 				currentPage++;
 			}
 
@@ -189,17 +192,19 @@ async function scraper(
 			const results = [];
 			let totalPages = 1;
 			while (currentPage <= maxPage) {
-				const { html } = await fetchPage(urlOf(currentPage));
 				let words;
 				if (legacy) {
-					words = parseLegacyWordList(html);
+					({ words } = await fetchBrowse(urlOf(currentPage), parseLegacyPage));
 					// archived: walk back to the previous day if a date has no words
 					if (isLegacyBrowse && !results.length && !words.length) {
 						character = getPreviousDate(character);
 						continue;
 					}
 				} else {
-					({ words, totalPages } = parseBrowse(html));
+					({ words, totalPages } = await fetchBrowse(
+						urlOf(currentPage),
+						parseBrowsePage
+					));
 				}
 				if (!words.length) break;
 
@@ -222,9 +227,20 @@ async function scraper(
 			return buildResponse(base, results, params, totalPages);
 		}
 	} catch (e) {
-		console.log("Scraping error\n", e);
+		if (!e.isUpstream) console.log("Scraping error\n", e);
 		return e;
 	}
 }
+
+return scraper;
+}
+
+const scraper = createScraper(
+	createUpstream({
+		http: axios,
+		config: { ...config, maxConcurrency: config.getMaxConcurrency() },
+	})
+);
+scraper.createScraper = createScraper;
 
 module.exports = scraper;
