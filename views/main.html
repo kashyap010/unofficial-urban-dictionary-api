@@ -123,7 +123,7 @@
 			"name": "Are there rate limits on the API?",
 			"acceptedAnswer": {
 				"@type": "Answer",
-				"text": "Yes, light ones: 60 requests per minute per IP address, and at most 10 pages per request (multiPage). Responses are cached, so repeat lookups are fast and do not hit Urban Dictionary. Go over the limit and you get a 429 with a Retry-After header."
+				"text": "Yes, light ones: 60 requests per minute per IP address, of which up to 20 can be new-word lookups (words that are not cached yet). Cached words are unlimited within the 60. Requests may span at most 10 pages (multiPage). Go over a limit and you get a 429 with a Retry-After header."
 			}
 			},
 			{
@@ -744,7 +744,7 @@ class="query-param-summary">
 							<span>Q: </span> <h3 class="ml-2">Are there rate limits on the API?</h3>
 						</summary>
 						<p class="mt-2">
-							Yes, light ones: 60 requests per minute per IP address, and at most 10 pages per request (<code>multiPage</code>). Responses are cached, so repeat lookups are fast and don't hit Urban Dictionary. Go over the limit and you get a <code>429</code> with a <code>Retry-After</code> header.
+							Yes, light ones: 60 requests per minute per IP address, of which up to 20 can be new-word lookups (words that are not cached yet). Cached words are unlimited within the 60. Requests may span at most 10 pages (<code>multiPage</code>). Go over a limit and you get a <code>429</code> with a <code>Retry-After</code> header.
 						</p>
 					</details>
 					

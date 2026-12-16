@@ -57,13 +57,16 @@ To run the Unofficial Urban Dictionary API locally or make modifications to the 
 
 - **Cache:** parsed Urban Dictionary pages are cached in memory (LRU, capped at ~50 MB), keyed by the Urban Dictionary URL. TTLs: definition pages 12 h, browse pages 24 h, not-found results 1 h, vote counts 30 min (per definition). `/api/random` is never cached. If Urban Dictionary fails (timeout, 5xx, 429, 403) an expired entry (kept up to 7 days) is served with `"stale": true`; with nothing cached the API returns `503`.
 - **Rate limit:** 60 requests/min per IP on `/api/*` (`/health`, the docs site and static files are exempt). Over the limit returns `429` with `Retry-After`. Standard `RateLimit` / `RateLimit-Policy` headers (draft-7) are sent. `multiPage` may span at most 10 pages.
-- **Upstream cap:** at most 4 concurrent requests to Urban Dictionary; more than 100 waiting requests fail fast with `503`. Concurrent requests for the same page share one fetch.
+- **New-word lookups:** within those 60, at most 20 requests/min per IP may need an Urban Dictionary fetch (any cache miss, including requests that shared another request's in-flight fetch, and every `/api/random` call). Once used up, requests are still served if every page they need is fresh in cache (cached words are unlimited within the 60/min); anything else gets `429` (`Too many new-word lookups: 20 per minute. Cached words still work. Try again in N seconds.`) with `Retry-After`, without contacting Urban Dictionary. Fixed 60 s window per IP, started by its first uncached lookup; the budget is charged after the response.
+- **Upstream cap:** at most 4 concurrent requests to Urban Dictionary; more than 25 waiting requests fail fast with `503`. Vote-count fetches jump the queue (their page is already fetched). Concurrent requests for the same page share one fetch.
 - **Response headers:** `X-Cache: HIT | MISS | STALE` (HIT only if every page came from cache). `Cache-Control: public, max-age=300` on 200 and not-found 404 responses; `no-store` on `/api/random`, stale responses and all errors.
 
 | Env var | Default | Meaning |
 | --- | --- | --- |
 | `RATE_LIMIT_PER_MIN` | `60` | Requests per minute per IP on `/api/*` |
+| `NEW_LOOKUPS_PER_MIN` | `20` | Uncached (new-word) lookups per minute per IP |
 | `UD_MAX_CONCURRENCY` | `4` | Max concurrent requests to Urban Dictionary |
+| `UD_MAX_QUEUE` | `25` | Max requests waiting for a slot before `503` |
 
 Load test (localhost only unless `--i-know`): `npm run load-test -- http://localhost:8080 [--concurrency 10] [--duration 20] [--uncached 30]`. Set a high `RATE_LIMIT_PER_MIN` on the server first.
 
