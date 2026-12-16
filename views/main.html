@@ -276,10 +276,6 @@
 							</div>
 							<div class="endpoint-definition">
 								Browse Urban Dictionary by A-Z, *, or by tag (Animals, Food, ...).
-								<span class="archived-note block text-xs text-gray-500">
-									The "new" option is archived
-									<span class="badge-archived">Removed by Urban Dictionary</span>
-								</span>
 							</div>
 						</div>
 
@@ -292,30 +288,18 @@
 							</div>
 						</div>
 
-						<div class="endpoint endpoint-archived" aria-disabled="true" title="Removed by Urban Dictionary">
-							<div class="endpoint-name-archived">
-								/date
-								<span class="badge-archived">Removed by Urban Dictionary</span>
+						<details class="archived-group">
+							<summary class="archived-summary">Archived (1)</summary>
+							<div class="endpoint">
+								<div class="endpoint-name-archived">/date</div>
+								<div class="endpoint-definition">
+									Get definitions on a particular date.
+								</div>
+								<div class="archived-reason">
+									Removed by Urban Dictionary. Returns 410 Gone until it's back.
+								</div>
 							</div>
-							<div class="endpoint-definition">
-								Get definitions on a particular date. Archived: returns
-								<code>410 Gone</code> until Urban Dictionary restores it.
-							</div>
-						</div>
-
-						<div class="mt-3 text-sm">
-							<div class="font-semibold">Each definition contains</div>
-							<div>
-								<code>defid</code>, <code>word</code>, <code>meaning</code>,
-								<code>example</code>, <code>contributor</code>, <code>date</code>,
-								<code>thumbs_up</code>, <code>thumbs_down</code>
-							</div>
-							<div class="text-gray-500">
-								<code>thumbs_up</code> / <code>thumbs_down</code> are numbers
-								(<code>null</code> if Urban Dictionary's vote counts could not be
-								fetched).
-							</div>
-						</div>
+						</details>
 					</section>
 
 					<!-- Query Parameters section -->
@@ -385,10 +369,14 @@
 									class="query-param-summary">
 									A-Z (any case) or *
 								</div>
-								<div class="text-sm endpoint-archived">
-									<span class="line-through">"new"</span>
-									<span class="badge-archived">Removed by Urban Dictionary</span>
-								</div>
+								<details class="archived-group">
+									<summary class="archived-summary">Archived (1)</summary>
+									<div class="query-param-summary">new</div>
+									<span class="text-sm"> - Words added yesterday</span>
+									<div class="archived-reason">
+										Removed by Urban Dictionary. Returns 410 Gone until it's back.
+									</div>
+								</details>
 								<div
 									class="query-param-example">
 									Use either character or tag, not both
@@ -661,6 +649,19 @@ class="query-param-summary">
 					<!-- Response section -->
 					<section class="bg-white border rounded-lg p-4 mt-4 md:mt-0">
 						<h2 class="section-header">Response</h2>
+						<details class="archived-group mb-3">
+							<summary class="archived-summary">Definition fields</summary>
+							<dl class="response-fields">
+								<dt>defid</dt><dd>Urban Dictionary's id for the definition</dd>
+								<dt>word</dt><dd>The word or phrase</dd>
+								<dt>meaning</dt><dd>The definition text</dd>
+								<dt>example</dt><dd>Example usage</dd>
+								<dt>contributor</dt><dd>Author's username</dd>
+								<dt>date</dt><dd>Date posted, e.g. March 8, 2017</dd>
+								<dt>thumbs_up</dt><dd>Upvotes (null if unavailable)</dd>
+								<dt>thumbs_down</dt><dd>Downvotes (null if unavailable)</dd>
+							</dl>
+						</details>
 						<div id="json-output" class="bg-[#282a36] text-[#ccc]"></div>
 					</section>
 				</div>

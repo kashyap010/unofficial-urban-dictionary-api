@@ -227,6 +227,7 @@ endpoints.forEach((endpoint) => {
 document.addEventListener("DOMContentLoaded", () => {
 	datePicker.max = new Date().toISOString().split("T")[0];
 	loader.classList.add("hidden");
+	generatedUrl.innerText = `${baseUrl}/`;
 
 	const urlQueryString = window.location.search;
 	const urlParams = new URLSearchParams(urlQueryString);
