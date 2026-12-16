@@ -56,6 +56,19 @@ function assertDefs(res, minVotes = 0.5) {
 		sampleAuthor = res.data[0].contributor;
 		return assertDefs(res);
 	});
+	await check("cache: repeat search is a HIT in < 50 ms", async () => {
+		const opts = { ...base, term: "rizz" };
+		const first = await scraper("define.php", opts, {}); // warms the cache
+		if (first instanceof Error) throw first;
+		const ctx = {};
+		const t0 = process.hrtime.bigint();
+		const second = await scraper("define.php", opts, ctx);
+		const ms = Number(process.hrtime.bigint() - t0) / 1e6;
+		if (second instanceof Error) throw second;
+		assert(ctx.hit >= 1 && !ctx.miss && !ctx.stale, `not a cache HIT: ${JSON.stringify(ctx)}`);
+		assert(ms < 50, `took ${ms.toFixed(1)} ms`);
+		return `HIT in ${ms.toFixed(1)} ms`;
+	});
 	await check("search: not found term", async () => {
 		const res = await run("define.php", { term: "asdfqwerzxcvnonexist" });
 		assert(res.found === false, "found is not false");

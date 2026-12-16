@@ -5,12 +5,37 @@ const { validateBrowseTarget } = validateQueryParams;
 const { resolveTag } = require("../utils/browseTargets");
 const { UD_DATE_PAGES_AVAILABLE } = require("../config");
 
+// Per-request cache context. The new-lookup limiter adds ctx.reserve(), which the
+// upstream layer calls before fetching from UD; hit/miss/stale feed X-Cache.
+const lookupCtx = (req) => req.lookupCtx || {};
+
 function goneResponse(res, message) {
 	return res.status(410).json({
 		statusCode: 410,
 		error: "Gone",
 		message,
 	});
+}
+
+// Sends a scraper result. Success and not-found are cacheable by clients/CDNs
+// (public, max-age=300) except for /api/random and stale fallbacks (no-store).
+// Everything else (errors, validation failures, 410) stays no-store.
+function sendResult(res, ctx, response, { notFoundMessage, cacheable = true }) {
+	const stale = ctx.stale > 0;
+	res.set("X-Cache", stale ? "STALE" : ctx.miss > 0 || !ctx.hit ? "MISS" : "HIT");
+	res.set(
+		"Cache-Control",
+		cacheable && !stale ? "public, max-age=300" : "no-store"
+	);
+	const extra = stale ? { stale: true } : {};
+	if (response.data && !response.data.length)
+		return res.status(404).json({
+			statusCode: 404,
+			...extra,
+			...response,
+			message: notFoundMessage,
+		});
+	return res.status(200).json({ statusCode: 200, ...extra, ...response });
 }
 
 async function searchController(req, res, next) {
@@ -44,6 +69,7 @@ async function searchController(req, res, next) {
 			message: validationResult.message,
 		});
 
+	const ctx = lookupCtx(req);
 	const response = await scraper("define.php", {
 		term,
 		strict,
@@ -51,17 +77,11 @@ async function searchController(req, res, next) {
 		matchCase,
 		page,
 		multiPage,
-	});
+	}, ctx);
 	if (response instanceof Error) return next(response);
-	if (response.data && !response.data.length)
-		return res.status(404).json({
-			statusCode: 404,
-			...response,
-			message: "No definitions found for this word",
-		});
-	res.status(200).json({
-		statusCode: 200,
-		...response,
+	sendResult(res, ctx, response, {
+		notFoundMessage: "No definitions found for this word",
+		cacheable: true,
 	});
 }
 
@@ -88,23 +108,18 @@ async function randomController(req, res, next) {
 			message: validationResult.message,
 		});
 
+	const ctx = lookupCtx(req);
 	const response = await scraper("random.php", {
 		strict,
 		limit,
 		matchCase,
 		page,
 		multiPage,
-	});
+	}, ctx);
 	if (response instanceof Error) return next(response);
-	if (response.data && !response.data.length)
-		return res.status(404).json({
-			statusCode: 404,
-			...response,
-			message: "No definitions found for this word",
-		});
-	res.status(200).json({
-		statusCode: 200,
-		...response,
+	sendResult(res, ctx, response, {
+		notFoundMessage: "No definitions found for this word",
+		cacheable: false,
 	});
 }
 
@@ -158,6 +173,7 @@ async function browseController(req, res, next) {
 		character = character.toUpperCase();
 	}
 
+	const ctx = lookupCtx(req);
 	const response = await scraper(path, {
 		character,
 		tag: tag ? resolveTag(tag) : undefined,
@@ -167,19 +183,13 @@ async function browseController(req, res, next) {
 		scrapeType,
 		page,
 		multiPage,
-	});
+	}, ctx);
 	if (response instanceof Error) return next(response);
-	if (response.data && !response.data.length)
-		return res.status(404).json({
-			statusCode: 404,
-			...response,
-			message: tag
+	sendResult(res, ctx, response, {
+		notFoundMessage: tag
 				? "No words found for this tag"
 				: "No words found for this character",
-		});
-	res.status(200).json({
-		statusCode: 200,
-		...response,
+		cacheable: true,
 	});
 }
 
@@ -215,6 +225,7 @@ async function authorController(req, res, next) {
 		});
 
 	const scrapeType = "author";
+	const ctx = lookupCtx(req);
 	const response = await scraper("author.php", {
 		author,
 		strict,
@@ -223,17 +234,11 @@ async function authorController(req, res, next) {
 		scrapeType,
 		page,
 		multiPage,
-	});
+	}, ctx);
 	if (response instanceof Error) return next(response);
-	if (response.data && !response.data.length)
-		return res.status(404).json({
-			statusCode: 404,
-			...response,
-			message: `No definitions by ${author}`,
-		});
-	res.status(200).json({
-		statusCode: 200,
-		...response,
+	sendResult(res, ctx, response, {
+		notFoundMessage: `No definitions by ${author}`,
+		cacheable: true,
 	});
 }
 
@@ -275,6 +280,7 @@ async function dateController(req, res, next) {
 		});
 
 	const scrapeType = "date";
+	const ctx = lookupCtx(req);
 	const response = await scraper("yesterday.php", {
 		date,
 		strict,
@@ -283,17 +289,11 @@ async function dateController(req, res, next) {
 		scrapeType,
 		page,
 		multiPage,
-	});
+	}, ctx);
 	if (response instanceof Error) return next(response);
-	if (response.data && !response.data.length)
-		return res.status(404).json({
-			statusCode: 404,
-			...response,
-			message: `No words found on ${date}`,
-		});
-	res.status(200).json({
-		statusCode: 200,
-		...response,
+	sendResult(res, ctx, response, {
+		notFoundMessage: `No words found on ${date}`,
+		cacheable: true,
 	});
 }
 

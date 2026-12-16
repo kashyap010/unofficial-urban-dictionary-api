@@ -115,7 +115,7 @@
 			"name": "Is the Urban Dictionary API free to use?",
 			"acceptedAnswer": {
 				"@type": "Answer",
-				"text": "Yes! As long as this project is alive and kicking (and not on fire), it's 100% free. No credit card. No sign-up. No rate limits. Just raw slang."
+				"text": "Yes! As long as this project is alive and kicking (and not on fire), it's 100% free. No credit card. No sign-up. Just raw slang."
 			}
 			},
 			{
@@ -123,7 +123,7 @@
 			"name": "Are there rate limits on the API?",
 			"acceptedAnswer": {
 				"@type": "Answer",
-				"text": "None. Zero. Zilch. But hey, don't go building Skynet with it."
+				"text": "Yes, light ones: 60 requests per minute per IP address, of which up to 20 can be new-word lookups (words that are not cached yet). Cached words are unlimited within the 60. Requests may span at most 10 pages (multiPage). Go over a limit and you get a 429 with a Retry-After header."
 			}
 			},
 			{
@@ -733,7 +733,7 @@ class="query-param-summary">
 							<span>Q: </span> <h3 class="ml-2">Is the Urban Dictionary API free to use?</h3>
 						</summary>
 						<p class="mt-2">
-							Yes! As long as this project is alive and kicking (and not on fire), it's 100% free. No credit card. No sign-up. No rate limits. Just raw slang.
+							Yes! As long as this project is alive and kicking (and not on fire), it's 100% free. No credit card. No sign-up. Just raw slang.
 						</p>
 					</details>
 					
@@ -744,7 +744,7 @@ class="query-param-summary">
 							<span>Q: </span> <h3 class="ml-2">Are there rate limits on the API?</h3>
 						</summary>
 						<p class="mt-2">
-							None. Zero. Zilch. But hey, don't go building Skynet with it.
+							Yes, light ones: 60 requests per minute per IP address, of which up to 20 can be new-word lookups (words that are not cached yet). Cached words are unlimited within the 60. Requests may span at most 10 pages (<code>multiPage</code>). Go over a limit and you get a <code>429</code> with a <code>Retry-After</code> header.
 						</p>
 					</details>
 					
