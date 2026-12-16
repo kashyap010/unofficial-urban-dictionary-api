@@ -50,7 +50,7 @@ function setup(overrides = {}) {
 	const upstream = createUpstream({
 		http,
 		now: () => clock.t,
-		config: { ...realConfig, maxConcurrency: 4, ...overrides },
+		config: { ...realConfig, maxConcurrency: 4, maxQueue: realConfig.getMaxQueue(), ...overrides },
 	});
 	const scrape = scraper.createScraper(upstream);
 	const pages = () => calls.filter((c) => !c.url.endsWith("/ui/votes")).length;
@@ -190,7 +190,7 @@ test("503 when UD answers with a bad status and nothing is cached", async () => 
 		const upstream = createUpstream({
 			http: { get: async () => ({ status, data: "" }) },
 			now: () => clock.t,
-			config: { ...realConfig, maxConcurrency: 4 },
+			config: { ...realConfig, maxConcurrency: 4, maxQueue: realConfig.getMaxQueue() },
 		});
 		const r = await scraper.createScraper(upstream)("define.php", opts(), {});
 		assert.strictEqual(r.statusCode, 503, `status ${status}`);
@@ -210,7 +210,7 @@ test("stale on bad status after expiry", async () => {
 					: { status: 200, data: fixture("define-rizz") },
 		},
 		now: () => clock.t,
-		config: { ...realConfig, maxConcurrency: 4 },
+		config: { ...realConfig, maxConcurrency: 4, maxQueue: realConfig.getMaxQueue() },
 	});
 	const scrape = scraper.createScraper(upstream);
 	await scrape("define.php", opts(), {});
@@ -259,7 +259,7 @@ test("semaphore: never exceeds the limit; queue overflow fails fast", async () =
 });
 
 test("upstream: concurrency capped at 4 and overflow yields 503", async () => {
-	const t = setup({ MAX_QUEUE: 2 });
+	const t = setup({ maxQueue: 2 });
 	let release;
 	t.state.delay = new Promise((r) => (release = r));
 	const urls = Array.from({ length: 10 }, (_, i) => `https://x/${i}`);
@@ -298,4 +298,73 @@ test("cache: fresh vs stale vs hard expiry", () => {
 	assert.strictEqual(cache.get("a").fresh, false);
 	now = 100;
 	assert.strictEqual(cache.get("a"), undefined);
+});
+
+test("config: default queue is 25, UD_MAX_QUEUE overrides it", () => {
+	assert.strictEqual(realConfig.getMaxQueue(), 25);
+	process.env.UD_MAX_QUEUE = "7";
+	try {
+		assert.strictEqual(realConfig.getMaxQueue(), 7);
+	} finally {
+		delete process.env.UD_MAX_QUEUE;
+	}
+});
+
+test("upstream: default queue of 25 -> the 26th waiting page request is a 503", async () => {
+	const t = setup(); // maxQueue = config default (25), concurrency 4
+	let release;
+	t.state.delay = new Promise((r) => (release = r));
+	const parse = () => ({ notFound: false });
+	const ps = Array.from({ length: 4 + 25 + 1 }, (_, i) =>
+		t.upstream
+			.getPage(`https://x/${i}`, { parse, ttlFor: () => 1000 }, {})
+			.then(() => "ok", (e) => e.statusCode)
+	);
+	await new Promise((r) => setTimeout(r, 20));
+	release();
+	const out = await Promise.all(ps);
+	assert.strictEqual(out.filter((x) => x === "ok").length, 29);
+	assert.deepStrictEqual(out.filter((x) => x === 503), [503]);
+});
+
+test("semaphore: priority waiter runs before earlier normal waiters (limit 1)", async () => {
+	const sem = new Semaphore(1, 100);
+	const order = [];
+	let release;
+	const gate = new Promise((r) => (release = r));
+	const first = sem.run(() => gate);
+	const normal = [1, 2, 3, 4].map((n) => sem.run(async () => void order.push(`n${n}`)));
+	const p1 = sem.run(async () => void order.push("p1"), { priority: true });
+	const p2 = sem.run(async () => void order.push("p2"), { priority: true });
+	release();
+	await Promise.all([first, ...normal, p1, p2]);
+	assert.deepStrictEqual(order, ["p1", "p2", "n1", "n2", "n3", "n4"]);
+});
+
+test("semaphore: priority waiters are never rejected for a full queue", async () => {
+	const sem = new Semaphore(1, 2);
+	let release;
+	const gate = new Promise((r) => (release = r));
+	const held = [sem.run(() => gate), sem.run(() => 1), sem.run(() => 2)];
+	await assert.rejects(sem.run(() => 3), { code: "QUEUE_FULL" });
+	held.push(sem.run(() => 4, { priority: true }));
+	release();
+	assert.deepStrictEqual(await Promise.all(held), [undefined, 1, 2, 4]);
+});
+
+test("upstream: votes fetch jumps ahead of queued page fetches", async () => {
+	const t = setup({ maxConcurrency: 1 });
+	let release;
+	t.state.delay = new Promise((r) => (release = r));
+	const parse = () => ({ notFound: false });
+	const pages = [0, 1, 2, 3].map((i) =>
+		t.upstream.getPage(`https://x/${i}`, { parse, ttlFor: () => 1000 }, {})
+	);
+	await new Promise((r) => setTimeout(r, 10));
+	const votes = t.upstream.getVotes(["111"], {});
+	await new Promise((r) => setTimeout(r, 10));
+	release();
+	await Promise.all([...pages, votes]);
+	const order = t.calls.map((c) => (c.url.endsWith("/ui/votes") ? "votes" : c.url));
+	assert.deepStrictEqual(order, ["https://x/0", "votes", "https://x/1", "https://x/2", "https://x/3"]);
 });

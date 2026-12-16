@@ -26,15 +26,15 @@ function createUpstream({ http, config, now = Date.now }) {
 		hardExpiryMs: config.HARD_EXPIRY_MS,
 		now,
 	});
-	const sem = new Semaphore(config.maxConcurrency, config.MAX_QUEUE);
+	const sem = new Semaphore(config.maxConcurrency, config.maxQueue);
 	const inflight = new Map(); // url -> Promise<{ value, status }>
 	const inflightVotes = new Map(); // defid -> Promise
 	const stats = { upstreamPages: 0, upstreamVotes: 0 };
 
 	// Runs fn inside a concurrency slot. A full queue fails fast.
-	const slot = async (fn) => {
+	const slot = async (fn, opts) => {
 		try {
-			return await sem.run(fn);
+			return await sem.run(fn, opts);
 		} catch (e) {
 			throw e.isUpstream ? e : new UpstreamError(e);
 		}
@@ -106,7 +106,7 @@ function createUpstream({ http, config, now = Date.now }) {
 					timeout: config.VOTES_TIMEOUT_MS,
 				});
 				return typeof res.data === "string" ? parseVotes(res.data) : {};
-			});
+			}, { priority: true }); // the page is already fetched: don't queue behind new pages
 			for (const id of Object.keys(out)) cache.set(`votes:${id}`, out[id], config.TTL.votes);
 		} catch (e) {
 			// votes are best-effort: callers fall back to stale entries or null

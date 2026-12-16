@@ -20,7 +20,9 @@ module.exports = {
 
 	// Upstream (Urban Dictionary) protection
 	getMaxConcurrency: () => intFromEnv("UD_MAX_CONCURRENCY", 4),
-	MAX_QUEUE: 100,
+	// Waiting requests beyond this get a 503. Small on purpose: at 0.1 CPU the last
+	// in line of a long queue would wait over a minute.
+	getMaxQueue: () => intFromEnv("UD_MAX_QUEUE", 25),
 	FETCH_TIMEOUT_MS: 15000,
 	VOTES_TIMEOUT_MS: 10000,
 

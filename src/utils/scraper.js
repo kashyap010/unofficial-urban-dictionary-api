@@ -231,7 +231,7 @@ return scraper;
 const scraper = createScraper(
 	createUpstream({
 		http: axios,
-		config: { ...config, maxConcurrency: config.getMaxConcurrency() },
+		config: { ...config, maxConcurrency: config.getMaxConcurrency(), maxQueue: config.getMaxQueue() },
 	})
 );
 scraper.createScraper = createScraper;

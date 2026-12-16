@@ -14,23 +14,32 @@ class Semaphore {
 		this.queue = [];
 	}
 
-	acquire() {
+	// priority waiters jump ahead of normal ones (FIFO among themselves), are still
+	// bound by the concurrency limit, and are never rejected for queue length.
+	acquire({ priority = false } = {}) {
 		if (this.active < this.limit) {
 			this.active++;
 			return Promise.resolve();
 		}
-		if (this.queue.length >= this.maxQueue) return Promise.reject(new QueueFullError());
-		return new Promise((resolve) => this.queue.push(resolve));
+		if (!priority && this.queue.length >= this.maxQueue)
+			return Promise.reject(new QueueFullError());
+		return new Promise((resolve) => {
+			const waiter = { resolve, priority };
+			if (!priority) return this.queue.push(waiter);
+			let i = 0;
+			while (i < this.queue.length && this.queue[i].priority) i++;
+			this.queue.splice(i, 0, waiter);
+		});
 	}
 
 	release() {
 		const next = this.queue.shift();
-		if (next) next(); // slot handed straight to the next waiter
+		if (next) next.resolve(); // slot handed straight to the next waiter
 		else this.active--;
 	}
 
-	async run(fn) {
-		await this.acquire();
+	async run(fn, opts) {
+		await this.acquire(opts);
 		try {
 			return await fn();
 		} finally {
