@@ -7,9 +7,11 @@ const MAX_TRACKED_IPS = 10000;
 // in-flight fetch, and /api/random which is never cached). Fixed window per IP,
 // started by the IP's first counted lookup.
 //
-// While an IP has used its budget, ctx.cacheOnly makes the scraper serve only pages
-// that are fresh in cache; anything else is a 429 that never reaches Urban Dictionary.
-// The budget is charged after the response, from ctx, so cached requests are free.
+// ctx.reserve() is called by the upstream layer right before it would fetch from UD.
+// It charges the IP's budget once per request (at fetch time, so concurrent bursts
+// can't overshoot) or, when the budget is used up, returns { limit, retryAfter } and
+// the request becomes a 429 that never reaches Urban Dictionary. Fully cached
+// requests never call it, so they are free.
 function createNewLookupLimiter({
 	limit = getNewLookupsPerMin(),
 	windowMs = 60 * 1000,
@@ -48,15 +50,15 @@ function createNewLookupLimiter({
 	const middleware = (req, res, next) => {
 		const ip = req.ip;
 		const ctx = (req.lookupCtx = {});
-		const w = current(ip);
-		if (w && w.count >= limit) {
-			ctx.cacheOnly = true;
-			ctx.newLookupLimit = limit;
-			ctx.retryAfter = Math.max(1, Math.ceil((w.start + windowMs - now()) / 1000));
-		}
-		res.on("finish", () => {
-			if (!ctx.cacheOnly && (ctx.miss > 0 || ctx.stale > 0)) charge(ip);
-		});
+		ctx.reserve = () => {
+			if (ctx.reserved) return null; // one charge per request
+			const w = current(ip);
+			if (w && w.count >= limit)
+				return { limit, retryAfter: Math.max(1, Math.ceil((w.start + windowMs - now()) / 1000)) };
+			charge(ip);
+			ctx.reserved = true;
+			return null;
+		};
 		next();
 	};
 	middleware.windows = windows; // exposed for tests

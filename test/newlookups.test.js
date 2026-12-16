@@ -127,12 +127,9 @@ test("limiter map stays bounded and prunes expired entries", async () => {
 	});
 	const run = (ip) =>
 		new Promise((resolve) => {
-			const handlers = {};
 			const req = { ip };
-			const res = { on: (ev, fn) => (handlers[ev] = fn) };
-			limiter(req, res, () => {
-				req.lookupCtx.miss = 1;
-				handlers.finish();
+			limiter(req, {}, () => {
+				req.lookupCtx.reserve(); // what upstream does before a UD fetch
 				resolve(req.lookupCtx);
 			});
 		});
@@ -141,4 +138,17 @@ test("limiter map stays bounded and prunes expired entries", async () => {
 	t = 5000;
 	await run("fresh");
 	assert.strictEqual(limiter.windows.size, 1); // expired ones swept on insert
+});
+
+test("concurrent burst from one IP cannot overshoot the budget", () => {
+	const limiter = require("../src/middleware/newLookupLimit")({ limit: 20, windowMs: 60000 });
+	const ctxs = [];
+	for (let i = 0; i < 60; i++) {
+		const req = { ip: "10.9.9.9" };
+		limiter(req, {}, () => ctxs.push(req.lookupCtx));
+	}
+	// all 60 are in flight before any finishes; each reserves right before its UD fetch
+	const allowed = ctxs.filter((c) => c.reserve() === null).length;
+	assert.strictEqual(allowed, 20);
+	assert.strictEqual(ctxs[0].reserve(), null); // second call in the same request is free
 });

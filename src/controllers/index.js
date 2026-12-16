@@ -5,8 +5,8 @@ const { validateBrowseTarget } = validateQueryParams;
 const { resolveTag } = require("../utils/browseTargets");
 const { UD_DATE_PAGES_AVAILABLE } = require("../config");
 
-// Per-request cache context. The new-lookup limiter pre-fills cacheOnly when the
-// IP is over budget and reads hit/miss/stale back once the response is done.
+// Per-request cache context. The new-lookup limiter adds ctx.reserve(), which the
+// upstream layer calls before fetching from UD; hit/miss/stale feed X-Cache.
 const lookupCtx = (req) => req.lookupCtx || {};
 
 function goneResponse(res, message) {

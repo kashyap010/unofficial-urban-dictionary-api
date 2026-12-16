@@ -15,7 +15,7 @@ class UpstreamError extends Error {
 	}
 }
 
-// Thrown in cache-only mode (ctx.cacheOnly) when a page is not fresh in cache.
+// Thrown when an IP is out of new-lookup budget and a page is not fresh in cache.
 // Nothing was sent to Urban Dictionary.
 class NewLookupLimitError extends Error {
 	constructor(limit, retryAfter) {
@@ -72,7 +72,8 @@ function createUpstream({ http, config, now = Date.now }) {
 	}
 
 	// ctx records cache status for the X-Cache header: { hit, miss, stale }.
-	// ctx.cacheOnly (+ newLookupLimit, retryAfter) makes uncached pages throw NewLookupLimitError.
+	// ctx.reserve(), set by the new-lookup limiter, is called before any upstream fetch; when the
+	// IP is out of budget it returns { limit, retryAfter } and we throw NewLookupLimitError.
 	// -> parsed result. Throws UpstreamError when UD fails and nothing is cached.
 	async function getPage(url, { parse, ttlFor, cacheable = true }, ctx = {}) {
 		const bump = (k) => (ctx[k] = (ctx[k] || 0) + 1);
@@ -82,8 +83,12 @@ function createUpstream({ http, config, now = Date.now }) {
 			return cached.value;
 		}
 
-		// over the new-lookup budget: only fresh cached pages may be served
-		if (ctx.cacheOnly) throw new NewLookupLimitError(ctx.newLookupLimit, ctx.retryAfter);
+		// charge the new-lookup budget at fetch time (not after the response), so a burst of
+		// concurrent requests from one IP cannot overshoot it
+		if (ctx.reserve) {
+			const denied = ctx.reserve();
+			if (denied) throw new NewLookupLimitError(denied.limit, denied.retryAfter);
+		}
 
 		const run = async () => {
 			try {
