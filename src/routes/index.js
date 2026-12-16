@@ -9,12 +9,21 @@ const {
 	dateController,
 } = require("../controllers");
 const errorHandler = require("../controllers/errorHandler");
+const createRateLimiter = require("../middleware/rateLimit");
 
-function setupRoutes(app) {
+function setupRoutes(app, { rateLimitPerMin } = {}) {
 	const mainHtml = renderMainHtml();
 
 	app.get("/sitemap.xml", (req, res) => {
 		res.sendFile(path.join(findViewsDir(), "sitemap.xml"));
+	});
+
+	// Rate limit + safe default cache header for everything under /api.
+	// Controllers override Cache-Control for cacheable successes.
+	app.use("/api", createRateLimiter(rateLimitPerMin));
+	app.use("/api", (req, res, next) => {
+		res.set("Cache-Control", "no-store");
+		next();
 	});
 
 	app.get("/api", (req, res) => {

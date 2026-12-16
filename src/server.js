@@ -5,7 +5,19 @@ const cors = require('cors');
 const compression = require('compression')
 const setupRoutes = require("./routes");
 
-app.use(cors());
+// Render sits behind one proxy: trust it so req.ip is the real client IP
+app.set("trust proxy", 1);
+
+app.use(
+	cors({
+		exposedHeaders: [
+			"X-Cache",
+			"RateLimit",
+			"RateLimit-Policy",
+			"Retry-After",
+		],
+	})
+);
 
 app.use(compression())
 

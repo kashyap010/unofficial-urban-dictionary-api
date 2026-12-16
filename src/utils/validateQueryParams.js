@@ -1,5 +1,6 @@
 const { getYesterdayDate } = require("./dateUtils");
 const { resolveTag } = require("./browseTargets");
+const { MAX_PAGES_PER_REQUEST } = require("../config");
 
 function validateQueryParams(params) {
 	const validParams = {
@@ -45,6 +46,12 @@ function validateQueryParams(params) {
 			return {
 				valid: false,
 				message: "Ending page must be greater than or equal to starting page",
+			};
+		}
+		if (end - start + 1 > MAX_PAGES_PER_REQUEST) {
+			return {
+				valid: false,
+				message: `multiPage may span at most ${MAX_PAGES_PER_REQUEST} pages`,
 			};
 		}
 	}
