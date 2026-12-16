@@ -53,6 +53,20 @@ To run the Unofficial Urban Dictionary API locally or make modifications to the 
    npm start
    ```
    
+## Caching & rate limits
+
+- **Cache:** parsed Urban Dictionary pages are cached in memory (LRU, capped at ~50 MB), keyed by the Urban Dictionary URL. TTLs: definition pages 12 h, browse pages 24 h, not-found results 1 h, vote counts 30 min (per definition). `/api/random` is never cached. If Urban Dictionary fails (timeout, 5xx, 429, 403) an expired entry (kept up to 7 days) is served with `"stale": true`; with nothing cached the API returns `503`.
+- **Rate limit:** 60 requests/min per IP on `/api/*` (`/health`, the docs site and static files are exempt). Over the limit returns `429` with `Retry-After`. Standard `RateLimit` / `RateLimit-Policy` headers (draft-7) are sent. `multiPage` may span at most 10 pages.
+- **Upstream cap:** at most 4 concurrent requests to Urban Dictionary; more than 100 waiting requests fail fast with `503`. Concurrent requests for the same page share one fetch.
+- **Response headers:** `X-Cache: HIT | MISS | STALE` (HIT only if every page came from cache). `Cache-Control: public, max-age=300` on 200 and not-found 404 responses; `no-store` on `/api/random`, stale responses and all errors.
+
+| Env var | Default | Meaning |
+| --- | --- | --- |
+| `RATE_LIMIT_PER_MIN` | `60` | Requests per minute per IP on `/api/*` |
+| `UD_MAX_CONCURRENCY` | `4` | Max concurrent requests to Urban Dictionary |
+
+Load test (localhost only unless `--i-know`): `npm run load-test -- http://localhost:8080 [--concurrency 10] [--duration 20] [--uncached 30]`. Set a high `RATE_LIMIT_PER_MIN` on the server first.
+
 ## Tests
 
 - `npm test`: offline unit tests (`node:test`) against saved Urban Dictionary pages in `test/fixtures/`.
