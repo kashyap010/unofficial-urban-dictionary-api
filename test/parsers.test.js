@@ -104,3 +104,35 @@ test("parseBrowse excludes nav/footer links", () => {
 	for (const w of words) assert.ok(!/urbandictionary|Browse|Privacy/i.test(w) || w.length > 0);
 	assert.strictEqual(words.length, 140); // grid only; page has 146 links in <main>
 });
+
+test("parseDefinitionsPage loads the DOM exactly once", () => {
+	const cheerio = require("cheerio");
+	const { parseDefinitionsPage } = require("../src/utils/parsers");
+	const orig = cheerio.load;
+	let loads = 0;
+	cheerio.load = (...a) => (loads++, orig.apply(cheerio, a));
+	try {
+		for (const name of ["define-rizz", "define-lastpage", "author", "not-found"]) {
+			loads = 0;
+			parseDefinitionsPage(fixture(name), 200);
+			assert.strictEqual(loads, 1, `${name} loaded ${loads} times`);
+		}
+		loads = 0;
+		parseDefinitionsPage(fixture("not-found"), 404);
+		assert.strictEqual(loads, 1);
+	} finally {
+		cheerio.load = orig;
+	}
+});
+
+test("parseDefinitionsPage derives notFound, defs and hasMore", () => {
+	const { parseDefinitionsPage } = require("../src/utils/parsers");
+	const page = parseDefinitionsPage(fixture("define-rizz"), 200);
+	assert.strictEqual(page.notFound, false);
+	assert.strictEqual(page.defs.length, 7);
+	assert.strictEqual(page.hasMore, true);
+	assert.deepStrictEqual(page.defs, parseDefinitions(fixture("define-rizz")));
+	const nf = parseDefinitionsPage(fixture("not-found"), 404);
+	assert.deepStrictEqual(nf, { notFound: true, defs: [], hasMore: false });
+	assert.strictEqual(parseDefinitionsPage(fixture("author"), 200).hasMore, false);
+});

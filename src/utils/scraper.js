@@ -2,9 +2,7 @@ const axios = require("axios");
 const { getPreviousDate } = require("../utils/dateUtils");
 const { characterToSlug } = require("./browseTargets");
 const {
-	isNotFound,
-	hasMoreDefinitions,
-	parseDefinitions,
+	parseDefinitionsPage,
 	parseBrowse,
 	parseLegacyWordList,
 } = require("./parsers");
@@ -15,11 +13,6 @@ const { createUpstream, BASE_URL } = require("./upstream");
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 // What we cache per UD page: the parsed result, never the HTML.
-const parseDefinitionsPage = (html, status) => {
-	const notFound = isNotFound(html, status);
-	const defs = notFound ? [] : parseDefinitions(html);
-	return { notFound: notFound || !defs.length, defs, hasMore: !notFound && hasMoreDefinitions(html) };
-};
 const parseBrowsePage = (html) => {
 	const { words, totalPages } = parseBrowse(html);
 	return { notFound: !words.length, words, totalPages };

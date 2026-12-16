@@ -18,23 +18,28 @@ function textWithBreaks($, el) {
 		.trim();
 }
 
-function isNotFound(html, status) {
+// Loaders: every exported parser accepts either an HTML string or an already
+// loaded cheerio instance, so a page is parsed into a DOM exactly once.
+const load = (htmlOrDom) =>
+	typeof htmlOrDom === "string" ? cheerio.load(htmlOrDom) : htmlOrDom;
+
+function isNotFound(htmlOrDom, status) {
 	if (status === 404) return true;
-	const $ = cheerio.load(html);
+	const $ = load(htmlOrDom);
 	return /No definitions found for/i.test($("main").text() || $.text());
 }
 
 // True when the page has a "Load more" link (i.e. a next page of definitions)
-function hasMoreDefinitions(html) {
-	const $ = cheerio.load(html);
+function hasMoreDefinitions(htmlOrDom) {
+	const $ = load(htmlOrDom);
 	return $("main a[href*='page=']").filter((i, a) =>
 		/load more/i.test($(a).text())
 	).length > 0;
 }
 
-function parseDefinitions(html) {
-	const $ = cheerio.load(html);
-	if (isNotFound(html)) return [];
+function parseDefinitions(htmlOrDom) {
+	const $ = load(htmlOrDom);
+	if (isNotFound($)) return [];
 
 	const results = [];
 	const $feed = $("#definitions-feed");
@@ -75,6 +80,14 @@ function parseDefinitions(html) {
 		});
 	});
 	return results;
+}
+
+// One DOM load -> { notFound, defs, hasMore } (what the scraper caches per page)
+function parseDefinitionsPage(html, status) {
+	const $ = cheerio.load(html);
+	const notFound = isNotFound($, status);
+	const defs = notFound ? [] : parseDefinitions($);
+	return { notFound: notFound || !defs.length, defs, hasMore: !notFound && hasMoreDefinitions($) };
 }
 
 // -> { [defid]: { thumbs_up, thumbs_down } }
@@ -125,6 +138,7 @@ module.exports = {
 	isNotFound,
 	hasMoreDefinitions,
 	parseDefinitions,
+	parseDefinitionsPage,
 	parseVotes,
 	parseBrowse,
 	parseLegacyWordList,
