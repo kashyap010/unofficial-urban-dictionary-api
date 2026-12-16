@@ -15,6 +15,20 @@ class UpstreamError extends Error {
 	}
 }
 
+// Thrown in cache-only mode (ctx.cacheOnly) when a page is not fresh in cache.
+// Nothing was sent to Urban Dictionary.
+class NewLookupLimitError extends Error {
+	constructor(limit, retryAfter) {
+		super(
+			`Too many new-word lookups: ${limit} per minute. Cached words still work. Try again in ${retryAfter} seconds.`
+		);
+		this.statusCode = 429;
+		this.error = "Too Many Requests";
+		this.retryAfter = retryAfter;
+		this.isLimit = true;
+	}
+}
+
 // Statuses that mean "UD is unavailable / blocking us" (a 404 is a normal not-found page)
 const isBadStatus = (s) => s >= 500 || s === 429 || s === 403;
 
@@ -57,7 +71,8 @@ function createUpstream({ http, config, now = Date.now }) {
 		return { value, ttl: ttlFor(value) };
 	}
 
-	// ctx records cache status for the X-Cache header: { hit, miss, stale }
+	// ctx records cache status for the X-Cache header: { hit, miss, stale }.
+	// ctx.cacheOnly (+ newLookupLimit, retryAfter) makes uncached pages throw NewLookupLimitError.
 	// -> parsed result. Throws UpstreamError when UD fails and nothing is cached.
 	async function getPage(url, { parse, ttlFor, cacheable = true }, ctx = {}) {
 		const bump = (k) => (ctx[k] = (ctx[k] || 0) + 1);
@@ -66,6 +81,9 @@ function createUpstream({ http, config, now = Date.now }) {
 			bump("hit");
 			return cached.value;
 		}
+
+		// over the new-lookup budget: only fresh cached pages may be served
+		if (ctx.cacheOnly) throw new NewLookupLimitError(ctx.newLookupLimit, ctx.retryAfter);
 
 		const run = async () => {
 			try {
@@ -146,4 +164,4 @@ function createUpstream({ http, config, now = Date.now }) {
 	return { getPage, getVotes, cache, semaphore: sem, stats };
 }
 
-module.exports = { createUpstream, UpstreamError, BASE_URL };
+module.exports = { createUpstream, UpstreamError, NewLookupLimitError, BASE_URL };

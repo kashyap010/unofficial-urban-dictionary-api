@@ -15,6 +15,9 @@ module.exports = {
 
 	// API rate limit (per IP, per minute, /api/* only). Read lazily so tests can override.
 	getRateLimitPerMin: () => intFromEnv("RATE_LIMIT_PER_MIN", 60),
+	// Requests per minute per IP that may need an upstream fetch (cache miss). Over
+	// it, only fully cached requests are served. Counts inside the all-requests limit.
+	getNewLookupsPerMin: () => intFromEnv("NEW_LOOKUPS_PER_MIN", 20),
 	// Max pages one request may span (multiPage=a-b)
 	MAX_PAGES_PER_REQUEST: 10,
 

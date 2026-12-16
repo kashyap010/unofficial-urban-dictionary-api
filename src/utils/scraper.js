@@ -220,7 +220,7 @@ async function scraper(
 			return buildResponse(base, results, params, totalPages);
 		}
 	} catch (e) {
-		if (!e.isUpstream) console.log("Scraping error\n", e);
+		if (!e.isUpstream && !e.isLimit) console.log("Scraping error\n", e);
 		return e;
 	}
 }

@@ -5,6 +5,10 @@ const { validateBrowseTarget } = validateQueryParams;
 const { resolveTag } = require("../utils/browseTargets");
 const { UD_DATE_PAGES_AVAILABLE } = require("../config");
 
+// Per-request cache context. The new-lookup limiter pre-fills cacheOnly when the
+// IP is over budget and reads hit/miss/stale back once the response is done.
+const lookupCtx = (req) => req.lookupCtx || {};
+
 function goneResponse(res, message) {
 	return res.status(410).json({
 		statusCode: 410,
@@ -65,7 +69,7 @@ async function searchController(req, res, next) {
 			message: validationResult.message,
 		});
 
-	const ctx = {};
+	const ctx = lookupCtx(req);
 	const response = await scraper("define.php", {
 		term,
 		strict,
@@ -104,7 +108,7 @@ async function randomController(req, res, next) {
 			message: validationResult.message,
 		});
 
-	const ctx = {};
+	const ctx = lookupCtx(req);
 	const response = await scraper("random.php", {
 		strict,
 		limit,
@@ -169,7 +173,7 @@ async function browseController(req, res, next) {
 		character = character.toUpperCase();
 	}
 
-	const ctx = {};
+	const ctx = lookupCtx(req);
 	const response = await scraper(path, {
 		character,
 		tag: tag ? resolveTag(tag) : undefined,
@@ -221,7 +225,7 @@ async function authorController(req, res, next) {
 		});
 
 	const scrapeType = "author";
-	const ctx = {};
+	const ctx = lookupCtx(req);
 	const response = await scraper("author.php", {
 		author,
 		strict,
@@ -276,7 +280,7 @@ async function dateController(req, res, next) {
 		});
 
 	const scrapeType = "date";
-	const ctx = {};
+	const ctx = lookupCtx(req);
 	const response = await scraper("yesterday.php", {
 		date,
 		strict,
