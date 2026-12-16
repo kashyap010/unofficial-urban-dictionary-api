@@ -10,7 +10,7 @@ const jsonOutput = document.getElementById("json-output");
 const loader = document.getElementById("loader");
 const term = document.getElementById("term");
 
-const baseUrl = "https://unofficialurbandictionaryapi.com/api";
+const baseUrl = `${window.location.origin}/api`;
 const queryParams = {
 	term: "",
 	date: "",
